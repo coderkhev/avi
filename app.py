@@ -1,6 +1,6 @@
-# avi_streamlit_app.py
+# app.py
 # Streamlit app that wraps the AVI chatbot + trivia + adventure game.
-# Save this file as app.py (or keep this name) and deploy on Streamlit Cloud.
+# Updated: main menu default, single chat UI, removed controls, styling, fixes.
 
 import streamlit as st
 import os
@@ -302,6 +302,7 @@ def farewell():
 
 
 def get_help():
+    # removed "Say hi or bye" from here as requested
     return (
         "Here’s what I can do:\n"
         "- Solve math (e.g., 5 + 3 * 2)\n"
@@ -311,7 +312,6 @@ def get_help():
         "- Remember your name (e.g., my name is Alice)\n"
         "- Tell a joke\n"
         "- Simulate weather (e.g., weather in Tokyo)\n"
-        "- Say hi or bye\n"
         "- Play trivia and an adventure game (interactive)\n"
     )
 
@@ -567,12 +567,12 @@ def chatbot_reply(user_input):
     if "trivia" in u:
         st.session_state.mode = 'trivia'
         init_trivia()
-        return "Starting trivia — good luck! (Use the Trivia panel)"
+        return "Starting trivia — check the Trivia area below."
 
     if "adventure" in u or "play adventure" in u:
         st.session_state.mode = 'adventure'
         init_adventure()
-        return "Adventure started! Use the Adventure panel on the right to play."
+        return "Adventure started — use the Adventure area below."
 
     if u.startswith("my name is") or "name is" in u:
         return greet(user_input)
@@ -611,13 +611,30 @@ def chatbot_reply(user_input):
 
 st.set_page_config(page_title="AVI - Chatbot", layout="wide")
 
+# CSS overrides: style buttons (black background + white text)
+st.markdown(
+    """
+    <style>
+    /* Generic button style (affects st.button where allowed) */
+    div.stButton > button {
+        background-color: #000000;
+        color: white;
+        border-radius: 8px;
+    }
+    /* Download button sometimes uses different class - force text color */
+    button[title="Download file"] { color: white !important; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # Initialize session state and storage
 if 'users' not in st.session_state:
     st.session_state.users = load_users()
 if 'memory' not in st.session_state:
     st.session_state.memory = load_memory_file()
 if 'chat_history' not in st.session_state:
-    st.session_state.chat_history = []
+    st.session_state.chat_history = []  # list of (speaker, message)
 if 'mode' not in st.session_state:
     st.session_state.mode = 'chat'  # chat / trivia / adventure
 if 'trivia' not in st.session_state:
@@ -629,54 +646,53 @@ if 'adventure' not in st.session_state:
 st.title("🤖 AVI — Artificial Virtual Intelligence")
 st.write("Version 1.1 — interactive Streamlit version")
 
-# Layout: chat column (left), control column (right)
-col1, col2 = st.columns([3, 1])
+st.markdown("---")
 
-# -------------------- LEFT: Chat UI --------------------
-with col1:
-    # Welcome / memory
-    if st.session_state.memory.get('name'):
-        st.subheader(f"Welcome back, {st.session_state.memory.get('name')}!")
-    else:
-        st.subheader("Welcome! I’m your offline assistant.")
+# Welcome / memory notice
+if st.session_state.memory.get('name'):
+    st.subheader(f"Welcome back, {st.session_state.memory.get('name')}!")
+else:
+    st.subheader("Welcome! I’m your offline assistant.")
 
-    if st.session_state.memory.get('last_city'):
-        st.write(f"By the way, last time you asked about the weather in {st.session_state.memory.get('last_city')}.")
+if st.session_state.memory.get('last_city'):
+    st.write(f"By the way, last time you asked about the weather in {st.session_state.memory.get('last_city')}.")
 
-    st.markdown("---")
+st.markdown("---")
 
-    # Chat history display
-    chat_container = st.container()
-    with chat_container:
-        for speaker, msg in st.session_state.chat_history:
-            if speaker == 'You':
-                st.markdown(f"**👤 {speaker}:** {msg}")
-            else:
-                st.markdown(f"**🤖 {speaker}:** {msg}")
+# Chat display area (single-column)
+chat_display = st.container()
+with chat_display:
+    # render the chat history using Streamlit chat_message if available
+    for speaker, msg in st.session_state.chat_history:
+        # speaker stored as 'You' or 'AVI' in older code — normalize
+        if speaker.lower() in ['you', 'user']:
+            st.chat_message("user").markdown(msg)
+        else:
+            st.chat_message("assistant").markdown(msg)
 
-    # Chat input form
-    with st.form(key='chat_form', clear_on_submit=True):
-        user_text = st.text_input('You:', placeholder="Type something (e.g. 'help', 'weather in Tokyo', 'play trivia')")
-        submit = st.form_submit_button('Send')
-        if submit and user_text is not None:
-            reply = chatbot_reply(user_text)
-            # append to history
-            st.session_state.chat_history.append(('You', user_text))
-            if reply:
-                st.session_state.chat_history.append(('AVI', reply))
+# Use st.chat_input for arrow send UI
+user_text = st.chat_input("Type something (e.g., 'help', 'weather in Tokyo', 'play trivia')")
 
-            # If trivia/adventure were started by the message, additional UI will appear in right column
+if user_text:
+    # append user message
+    st.session_state.chat_history.append(('You', user_text))
+    # compute reply
+    reply = chatbot_reply(user_text)
+    # append assistant reply (if any)
+    if reply:
+        st.session_state.chat_history.append(('AVI', reply))
+    # re-render latest messages immediately below (optional)
+    # (streamlit will rerun and show full chat_history on next run)
 
-    # simple quick actions
-    st.markdown('---')
-    c1, c2, c3 = st.columns(3)
-    if c1.button('Clear chat'):
+# Quick actions: Clear chat / Save conversation / Show main menu (main menu displayed by default)
+c1, c2 = st.columns([1, 1])
+with c1:
+    if st.button('Clear chat'):
         st.session_state.chat_history = []
-    if c2.button('Show main menu'):
-        st.session_state.chat_history.append(('AVI', get_help()))
-    if c3.button('Save conversation'):
-        # save to a local file and offer download
-        fname = 'avi_chat_history.txt'
+        st.experimental_rerun()
+with c2:
+    fname = 'avi_chat_history.txt'
+    if st.button('Save conversation'):
         try:
             with open(fname, 'w', encoding='utf-8') as f:
                 for s, m in st.session_state.chat_history:
@@ -686,24 +702,29 @@ with col1:
         except Exception as e:
             st.error('Could not save file: ' + str(e))
 
-# -------------------- RIGHT: Controls / Trivia / Adventure / Profile --------------------
-with col2:
-    st.subheader('Controls')
+st.markdown("---")
 
-    # Profile management
-    st.markdown('**Profile**')
+# Main menu (shown by default)
+st.markdown("### 📜 Main Menu")
+st.markdown(get_help().replace("\n", "  \n"))  # preserve newlines in markdown
+
+st.markdown("---")
+
+# Profile management (small inline form)
+with st.expander("Profile (optional)"):
     saved_names = list(st.session_state.users.keys())
-    sel = st.selectbox('Load saved profile', options=['(none)'] + saved_names)
-    if sel and sel != '(none)':
-        prof = st.session_state.users[sel]
-        st.write(f"Name: {prof.get('name')}")
-        st.write(f"Favorite color: {prof.get('color')}")
-        st.write(f"Style: {prof.get('style')}")
-        st.write(f"Spirit animal: {prof.get('animal')}")
-        if st.button('Use this profile'):
-            st.session_state.memory['name'] = prof.get('name')
-            save_memory_file(st.session_state.memory)
-            st.success('Profile loaded into memory')
+    if saved_names:
+        sel = st.selectbox('Load saved profile', options=['(none)'] + saved_names)
+        if sel and sel != '(none)':
+            prof = st.session_state.users[sel]
+            st.write(f"Name: {prof.get('name')}")
+            st.write(f"Favorite color: {prof.get('color')}")
+            st.write(f"Style: {prof.get('style')}")
+            st.write(f"Spirit animal: {prof.get('animal')}")
+            if st.button('Use this profile', key=f'use_profile_{sel}'):
+                st.session_state.memory['name'] = prof.get('name')
+                save_memory_file(st.session_state.memory)
+                st.success('Profile loaded into memory')
 
     st.markdown('Or create/update:')
     with st.form('profile_form'):
@@ -723,42 +744,34 @@ with col2:
                 save_memory_file(st.session_state.memory)
                 st.success('Profile saved and memory updated')
 
-    if st.button('Clear saved memory'):
-        st.session_state.memory = {'name': None, 'last_city': None}
-        save_memory_file(st.session_state.memory)
-        st.success('Memory cleared')
-
-    st.markdown('---')
-
-    # Trivia panel
-    st.markdown('**Trivia**')
+# Trivia area (inline)
+with st.expander("Trivia"):
     if st.session_state.mode == 'trivia' and st.session_state.trivia:
         t = st.session_state.trivia
         if not t.get('completed'):
             st.write('Question:')
             st.info(t['question'])
             ans = st.text_input('Your answer', key='trivia_answer')
-            if st.button('Submit answer'):
+            if st.button('Submit answer', key='submit_trivia'):
                 if ans:
                     res = check_trivia_answer(ans)
                     st.session_state.chat_history.append(('AVI', res))
                     if st.session_state.trivia.get('completed'):
                         st.session_state.mode = 'chat'
         else:
-            st.write('No trivia in progress. Start a new one:')
-            if st.button('Start new trivia'):
+            st.write('No trivia in progress.')
+            if st.button('Start new trivia', key='start_new_trivia'):
                 init_trivia()
                 st.session_state.mode = 'trivia'
+                st.session_state.chat_history.append(('AVI', 'Trivia started — see the Trivia area'))
     else:
-        if st.button('Start Trivia'):
+        if st.button('Start Trivia', key='start_trivia_button'):
             st.session_state.mode = 'trivia'
             init_trivia()
-            st.session_state.chat_history.append(('AVI', 'Trivia started — open the Trivia panel'))
+            st.session_state.chat_history.append(('AVI', 'Trivia started — see the Trivia area'))
 
-    st.markdown('---')
-
-    # Adventure panel
-    st.markdown('**Adventure Game**')
+# Adventure area (inline)
+with st.expander("Adventure Game"):
     if st.session_state.mode == 'adventure' and st.session_state.adventure:
         adv = st.session_state.adventure
         st.write(f"Location: {adv['player']['location']}")
@@ -767,41 +780,37 @@ with col2:
         for l in lines:
             st.write(l)
         st.write('---')
-        for desc, key in options:
-            # Use unique button keys to avoid clash
-            if st.button(desc, key=f"adv_btn_{key}"):
+        for idx, (desc, key) in enumerate(options):
+            btn_key = f"adv_btn_{key}_{idx}"
+            if st.button(desc, key=btn_key):
                 handle_adventure_action(key)
-                # push messages to chat history
+                # push latest messages to chat history
                 for m in st.session_state.adventure['messages'][-5:]:
                     st.session_state.chat_history.append(('AVI', m))
-        if st.button('Quit Adventure'):
+        if st.button('Quit Adventure', key='quit_adv'):
             st.session_state.mode = 'chat'
             st.session_state.chat_history.append(('AVI', 'You left the adventure.'))
     else:
-        if st.button('Play Adventure'):
+        if st.button('Play Adventure', key='play_adventure'):
             st.session_state.mode = 'adventure'
             init_adventure()
-            st.session_state.chat_history.append(('AVI', 'Adventure started — open the Adventure panel'))
+            st.session_state.chat_history.append(('AVI', 'Adventure started — see the Adventure area'))
 
-    st.markdown('---')
+st.markdown("---")
 
-    # Quick utilities
-    st.markdown('**Utilities**')
-    if st.button('Show main menu'):
-        st.session_state.chat_history.append(('AVI', get_help()))
-    if st.button('Reset app (clear everything)'):
-        # Clear session_state values
-        st.session_state.chat_history = []
-        st.session_state.users = {}
-        if os.path.exists(DB_PATH):
-            try:
-                os.remove(DB_PATH)
-            except Exception:
-                pass
-        st.session_state.memory = {'name': None, 'last_city': None}
-        if os.path.exists(MEMORY_FILE):
-            try:
-                os.remove(MEMORY_FILE)
-            except Exception:
-                pass
-        st.success('App reset. Reload the page to start fresh.')
+# Utilities: Reset app (clear everything)
+if st.button('Reset app (clear everything)'):
+    st.session_state.chat_history = []
+    st.session_state.users = {}
+    if os.path.exists(DB_PATH):
+        try:
+            os.remove(DB_PATH)
+        except Exception:
+            pass
+    st.session_state.memory = {'name': None, 'last_city': None}
+    if os.path.exists(MEMORY_FILE):
+        try:
+            os.remove(MEMORY_FILE)
+        except Exception:
+            pass
+    st.success('App reset. Reload the page to start fresh.')
